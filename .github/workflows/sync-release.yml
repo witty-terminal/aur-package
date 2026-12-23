@@ -123,9 +123,9 @@ jobs:
           vc_sha = sha256_url(f"https://github.com/vlang/vc/archive/{vc_commit}.tar.gz")
           ui_sha = sha256_url(f"https://github.com/vlang/ui/archive/{ui_commit}.tar.gz")
 
-          src_pkgbuild = f"""# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
+          src_pkgbuild = """# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
           pkgname=witty
-          pkgver={version}
+          pkgver=__VERSION__
           pkgrel=1
           pkgdesc="Fast, feature-rich, cross-platform terminal emulator written in V (source build)"
           arch=('x86_64' 'aarch64')
@@ -166,23 +166,23 @@ jobs:
           )
           provides=('witty')
           conflicts=('witty-bin')
-          _vcommit={v_commit}
-          _vccommit={vc_commit}
-          _uicommit={ui_commit}
-          source=("witty-${{pkgver}}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/{tag}.tar.gz"
-                  "v-${{_vcommit}}.tar.gz::https://github.com/vlang/v/archive/${{_vcommit}}.tar.gz"
-                  "vc-${{_vccommit}}.tar.gz::https://github.com/vlang/vc/archive/${{_vccommit}}.tar.gz"
-                  "ui-${{_uicommit}}.tar.gz::https://github.com/vlang/ui/archive/${{_uicommit}}.tar.gz")
-          sha256sums=('{src_sha}'
-                      '{v_sha}'
-                      '{vc_sha}'
-                      '{ui_sha}')
+          _vcommit=__VCOMMIT__
+          _vccommit=__VCCOMMIT__
+          _uicommit=__UICOMMIT__
+          source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/__TAG__.tar.gz"
+                  "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
+                  "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz"
+                  "ui-${_uicommit}.tar.gz::https://github.com/vlang/ui/archive/${_uicommit}.tar.gz")
+          sha256sums=('__SRC_SHA__'
+                      '__V_SHA__'
+                      '__VC_SHA__'
+                      '__UI_SHA__')
 
-          prepare() {{
-            local v_dir="${{srcdir}}/v-${{_vcommit}}"
-            local witty_dir="${{srcdir}}/witty-${{pkgver}}"
+          prepare() {
+            local v_dir="${srcdir}/v-${_vcommit}"
+            local witty_dir="${srcdir}/witty-${pkgver}"
 
-            if [[ ! -d "${{v_dir}}/.git" ]]; then
+            if [[ ! -d "${v_dir}/.git" ]]; then
               git -C "$v_dir" init --quiet
               git -C "$v_dir" config user.name "AUR Builder"
               git -C "$v_dir" config user.email "builder@localhost"
@@ -190,65 +190,78 @@ jobs:
               git -C "$v_dir" commit --quiet -m "base"
             fi
 
-            bash "${{witty_dir}}/.github/scripts/patch-v.sh" "$v_dir" Linux
+            bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux
 
-            rm -rf "${{v_dir}}/vc"
-            mv "${{srcdir}}/vc-${{_vccommit}}" "${{v_dir}}/vc"
+            rm -rf "${v_dir}/vc"
+            mv "${srcdir}/vc-${_vccommit}" "${v_dir}/vc"
 
-            mkdir -p "${{witty_dir}}/.witty-build/ui-modules"
-            rm -rf "${{witty_dir}}/.witty-build/ui-modules/ui"
-            cp -a "${{srcdir}}/ui-${{_uicommit}}" "${{witty_dir}}/.witty-build/ui-modules/ui"
-            printf '%s\\n' "${{_uicommit}}" > "${{witty_dir}}/.witty-build/ui-modules/ui/.witty-ui"
-          }}
+            mkdir -p "${witty_dir}/.witty-build/ui-modules"
+            rm -rf "${witty_dir}/.witty-build/ui-modules/ui"
+            cp -a "${srcdir}/ui-${_uicommit}" "${witty_dir}/.witty-build/ui-modules/ui"
+            printf '%s\\n' "${_uicommit}" > "${witty_dir}/.witty-build/ui-modules/ui/.witty-ui"
+          }
 
-          build() {{
-            local v_dir="${{srcdir}}/v-${{_vcommit}}"
-            local witty_dir="${{srcdir}}/witty-${{pkgver}}"
+          build() {
+            local v_dir="${srcdir}/v-${_vcommit}"
+            local witty_dir="${srcdir}/witty-${pkgver}"
 
             make -C "$v_dir" local=1 CC=clang VFLAGS='-cc clang'
 
             cd "$witty_dir" || return 1
-            export PATH="${{v_dir}}:${{PATH}}"
-            export VEXE="${{v_dir}}/v"
+            export PATH="${v_dir}:${PATH}"
+            export VEXE="${v_dir}/v"
             export VFLAGS='-cc clang'
             export WITTY_BACKEND=c
 
-            "${{VEXE}}" -b c -path "${{PWD}}|@vlib|@vmodules" run tools/build install \\
-              -Dversion-string="${{pkgver}}" \\
+            "${VEXE}" -b c -path "${PWD}|@vlib|@vmodules" run tools/build install \\
+              -Dversion-string="${pkgver}" \\
               -Doptimize=ReleaseFast \\
               -Dstrip=true \\
-              --prefix "${{srcdir}}/stage/usr"
-          }}
+              --prefix "${srcdir}/stage/usr"
+          }
 
-          package() {{
-            install -dm755 "${{pkgdir}}/usr"
-            cp -a "${{srcdir}}/stage/usr/." "${{pkgdir}}/usr/"
+          package() {
+            install -dm755 "${pkgdir}/usr"
+            cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"
 
-            for desktop in "${{pkgdir}}"/usr/share/applications/*.desktop; do
+            for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do
               [[ -f "$desktop" ]] || continue
-              sed -i "s|${{srcdir}}/stage||g" "$desktop"
+              sed -i "s|${srcdir}/stage||g" "$desktop"
             done
 
-            for pc in "${{pkgdir}}"/usr/share/pkgconfig/*.pc; do
+            for pc in "${pkgdir}"/usr/share/pkgconfig/*.pc; do
               [[ -f "$pc" ]] || continue
-              sed -i "s|${{srcdir}}/stage||g" "$pc"
+              sed -i "s|${srcdir}/stage||g" "$pc"
             done
-          }}
+          }
           """
           import textwrap
-          Path("witty/PKGBUILD").write_text(textwrap.dedent(src_pkgbuild).lstrip("\n"), encoding="utf-8")
+          src_pkgbuild = (
+              textwrap.dedent(src_pkgbuild)
+              .lstrip("\n")
+              .replace("__VERSION__", version)
+              .replace("__TAG__", tag)
+              .replace("__VCOMMIT__", v_commit)
+              .replace("__VCCOMMIT__", vc_commit)
+              .replace("__UICOMMIT__", ui_commit)
+              .replace("__SRC_SHA__", src_sha)
+              .replace("__V_SHA__", v_sha)
+              .replace("__VC_SHA__", vc_sha)
+              .replace("__UI_SHA__", ui_sha)
+          )
+          Path("witty/PKGBUILD").write_text(src_pkgbuild, encoding="utf-8")
 
           arches = ["'x86_64'"]
           x86_name = "witty-linux-x86_64.tar.gz"
           arch_blocks = [
-              f'source_x86_64=("witty-${{pkgver}}-linux-x86_64.tar.gz::{base}/{x86_name}")',
+              'source_x86_64=("witty-${pkgver}-linux-x86_64.tar.gz::' + f'{base}/{x86_name}")',
               f"sha256sums_x86_64=('{digests[x86_name]}')",
           ]
           arm_name = "witty-linux-aarch64.tar.gz"
           if arm_name in digests:
               arches.append("'aarch64'")
               arch_blocks.extend([
-                  f'source_aarch64=("witty-${{pkgver}}-linux-aarch64.tar.gz::{base}/{arm_name}")',
+                  'source_aarch64=("witty-${pkgver}-linux-aarch64.tar.gz::' + f'{base}/{arm_name}")',
                   f"sha256sums_aarch64=('{digests[arm_name]}')",
               ])
 
