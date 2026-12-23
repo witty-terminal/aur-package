@@ -140,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           pkgver="$(sed -n 's/^pkgver=//p' witty/PKGBUILD)"
-          tag="$(sed -n 's#.*archive/refs/tags/\([^"]*\)#\1#p' witty/PKGBUILD | sed 's/\.tar\.gz$//' | head -n1)"
+          tag="$(grep -oE 'archive/refs/tags/[^"]+\.tar\.gz' witty/PKGBUILD | head -n1 | sed 's#.*/##; s/\.tar\.gz$//')"
           tag="${tag//\$\{pkgver\}/$pkgver}"
           pinned_v="$(sed -n 's/^_vcommit=//p' witty/PKGBUILD)"
           pinned_vc="$(sed -n 's/^_vccommit=//p' witty/PKGBUILD)"
