@@ -1,0 +1,26 @@
+pkgbase = witty-bin
+	pkgdesc = Fast, feature-rich, cross-platform terminal emulator written in V (prebuilt binary)
+	pkgver = 0.0.8
+	pkgrel = 1
+	url = https://witty-terminal.github.io/witty/
+	arch = x86_64
+	license = MIT
+	depends = freetype2
+	depends = gcc-libs
+	depends = glib2
+	depends = glibc
+	depends = libglvnd
+	depends = libx11
+	depends = libxcursor
+	depends = libxi
+	depends = libxrandr
+	optdepends = bash-completion: Bash completion support
+	optdepends = fish: Fish shell integration and completions
+	optdepends = wayland: Wayland session support
+	optdepends = zsh: Zsh shell integration and completions
+	provides = witty
+	conflicts = witty
+	source_x86_64 = witty-0.0.8-linux-x86_64.tar.gz::https://github.com/witty-terminal/witty/releases/download/0.0.8/witty-linux-x86_64.tar.gz
+	sha256sums_x86_64 = c4f9d86719ec3e7d02b72040781bc8f8d165cfd1c50994b08cc7e4f9e9383b10
+
+pkgname = witty-bin
