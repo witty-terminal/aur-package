@@ -4,7 +4,7 @@ pkgver=0.0.8
 pkgrel=1
 pkgdesc="Fast, feature-rich, cross-platform terminal emulator written in V (source build)"
 arch=('x86_64' 'aarch64')
-url="https://witty-terminal.github.io/witty/"
+url="https://witty-terminal.github.io/"
 license=('MIT')
 depends=(
   'freetype2'
