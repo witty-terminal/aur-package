@@ -8,7 +8,7 @@ the [Witty](https://github.com/witty-terminal/witty) terminal emulator.
 
 | Package | Type | Architecture | Command |
 |---|---|---|---|
-| `witty-bin` | Prebuilt binary tarball | `x86_64` (plus `aarch64` when published) | `yay -S witty-bin` |
+| `witty-bin` | Prebuilt binary tarball | `x86_64`, `aarch64` | `yay -S witty-bin` |
 | `witty` | Source build (pinned V, `vc`, and `vlang/ui`) | `x86_64`, `aarch64` | `yay -S witty` |
 
 Both packages provide `witty` and conflict with each other; install one.

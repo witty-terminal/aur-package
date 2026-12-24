@@ -1,6 +1,6 @@
 # Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
 pkgname=witty
-pkgver=0.0.8
+pkgver=0.0.9
 pkgrel=1
 pkgdesc="Fast, feature-rich, cross-platform terminal emulator written in V (source build)"
 arch=('x86_64' 'aarch64')
@@ -48,7 +48,7 @@ source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive
         "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
         "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz"
         "ui-${_uicommit}.tar.gz::https://github.com/vlang/ui/archive/${_uicommit}.tar.gz")
-sha256sums=('bef3f9b3c319814198e4a637cc11a649fb5b7089afed7add0c98676ae40b464f'
+sha256sums=('f6be669bf86eee069ee5849145d97d12bac432a91e5d772f637bdad48acccf94'
             'fddb54b2a99d161a90e22d531d46fec257a23fdca1baed7657bc82e28053089d'
             '11b6b8cfcc2aeec33a2957eae3209eef0cfd0ade2428cb274bc97da344390dc9'
             '6a45738e1b19438dadb7048fd3507fe8bbb9719f35ed441c53b33a11e1333d6a')
