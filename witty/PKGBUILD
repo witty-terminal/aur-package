@@ -44,7 +44,7 @@ conflicts=('witty-bin')
 _vcommit=e83d5a08c41121a418b345bf2a88f47d84eef025
 _vccommit=dcf7c6cafab57381d087aa7d63de2e22e229cf6f
 _uicommit=f4e1cfb82d6f304e5b59592506b6f50d58e0083e
-source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/${pkgver}.tar.gz"
+source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/0.0.9.tar.gz"
         "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
         "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz"
         "ui-${_uicommit}.tar.gz::https://github.com/vlang/ui/archive/${_uicommit}.tar.gz")
