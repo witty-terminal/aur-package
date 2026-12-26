@@ -18,8 +18,9 @@ depends=(
   'libxrandr'
 )
 # Build against the exact V, vc, and vlang/ui commits pinned by upstream
-# witty (.github/scripts/install-v.sh and install-ui.sh), patched via
-# .github/scripts/patch-v.sh, instead of the rolling distro vlang package.
+# witty (.github/scripts/install-v.sh and install_ui.vsh/install-ui.sh),
+# applying .github/scripts/patch-v.sh when present (required for 0.0.9;
+# retired for upcoming unpatched upstream V releases).
 makedepends=(
   'clang'
   'fontconfig'
@@ -57,15 +58,17 @@ prepare() {
   local v_dir="${srcdir}/v-${_vcommit}"
   local witty_dir="${srcdir}/witty-${pkgver}"
 
-  if [[ ! -d "${v_dir}/.git" ]]; then
-    git -C "$v_dir" init --quiet
-    git -C "$v_dir" config user.name "AUR Builder"
-    git -C "$v_dir" config user.email "builder@localhost"
-    git -C "$v_dir" add -A
-    git -C "$v_dir" commit --quiet -m "base"
-  fi
+  if [[ -f "${witty_dir}/.github/scripts/patch-v.sh" ]]; then
+    if [[ ! -d "${v_dir}/.git" ]]; then
+      git -C "$v_dir" init --quiet
+      git -C "$v_dir" config user.name "AUR Builder"
+      git -C "$v_dir" config user.email "builder@localhost"
+      git -C "$v_dir" add -A
+      git -C "$v_dir" commit --quiet -m "base"
+    fi
 
-  bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux
+    bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux
+  fi
 
   rm -rf "${v_dir}/vc"
   mv "${srcdir}/vc-${_vccommit}" "${v_dir}/vc"
@@ -98,6 +101,12 @@ build() {
 package() {
   install -dm755 "${pkgdir}/usr"
   cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"
+
+  for doc in LICENSE NOTICE; do
+    if [[ -f "${srcdir}/witty-${pkgver}/${doc}" ]]; then
+      install -Dm644 "${srcdir}/witty-${pkgver}/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"
+    fi
+  done
 
   for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do
     [[ -f "$desktop" ]] || continue

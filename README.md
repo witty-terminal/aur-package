@@ -41,14 +41,15 @@ manual `workflow_dispatch`, updates both `witty` and `witty-bin`, regenerates
 
 ### Release Verification
 
-- `witty-bin`: `scripts/verify-release.sh` supports `WITTY_REPO` overrides and
-  enforces fail-closed `SHA256SUMS` + Cosign Sigstore bundle + SLSA provenance
-  (`gh attestation verify`) whenever those assets exist or `REQUIRE_SIGNATURES=1`.
-  For legacy releases without `SHA256SUMS` (such as `0.0.8`), it verifies archive
-  digests against GitHub release asset metadata and `sha256sum`.
-- `witty` (source): builds against the exact V, `vc`, and `vlang/ui` commits
-  pinned in `witty/.github/scripts/{install-v.sh,install-ui.sh}` and patched by
-  `patch-v.sh`, rather than the rolling distro `vlang` package.
+- `witty-bin`: `scripts/verify-release.sh` supports `WITTY_REPO` overrides and enforces
+  fail-closed `REQUIRE_SIGNATURES=1` verification by default (`SHA256SUMS` + Cosign Sigstore
+  bundle + SLSA provenance via `gh attestation verify`). For legacy unsigned releases (such as
+  `0.0.8`), pass `REQUIRE_SIGNATURES=0` explicitly to verify against GitHub release asset digests
+  and `sha256sum`.
+- `witty` (source): for `0.0.9`, builds against the exact V, `vc`, and `vlang/ui` commits pinned
+  in `witty/.github/scripts/{install-v.sh,install_ui.vsh,install-ui.sh}` and `patch-v.sh` (guarded
+  when absent). For upcoming releases that drop V compiler patches in `witty`, `sync-release.yml`
+  transitions to unpatched upstream V (`vlang`) automatically.
 - When `AUR_SSH_PRIVATE_KEY` is configured in repository or organization secrets,
   `sync-release.yml` also pushes updates directly to
   `ssh://aur@aur.archlinux.org/<pkg>.git`.
