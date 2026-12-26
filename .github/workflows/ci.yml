@@ -119,11 +119,15 @@ jobs:
       - name: Verify witty-bin checksums against the upstream release
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUIRE_SIGNATURES: "1"
         run: |
           set -euo pipefail
           pkgver="$(sed -n 's/^pkgver=//p' witty-bin/PKGBUILD)"
           tag="$(sed -n 's#.*releases/download/\([^/]*\)/.*#\1#p' witty-bin/PKGBUILD | head -n1)"
           tag="${tag//\$\{pkgver\}/$pkgver}"
+          if upstream_version="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/VERSION" 2>/dev/null | tr -d '[:space:]')" && [[ -n "$upstream_version" ]]; then
+            [[ "${upstream_version#v}" == "$pkgver" ]] || { echo "::error::upstream VERSION (${upstream_version}) != witty-bin pkgver (${pkgver})"; exit 1; }
+          fi
           assets=("witty-linux-x86_64.tar.gz")
           grep -q "sha256sums_aarch64" witty-bin/PKGBUILD && assets+=("witty-linux-aarch64.tar.gz")
           scripts/verify-release.sh "$tag" "${assets[@]}" > "$RUNNER_TEMP/verified.sums"
@@ -136,30 +140,65 @@ jobs:
           done
           echo "witty-bin checksums match release ${tag}"
 
-      - name: Verify witty source package uses release-pinned V, vc, and ui commits
+      - name: Verify witty source package V/UI alignment and VERSION
         run: |
           set -euo pipefail
           pkgver="$(sed -n 's/^pkgver=//p' witty/PKGBUILD)"
           tag="$(grep -oE 'archive/refs/tags/[^"]+\.tar\.gz' witty/PKGBUILD | head -n1 | sed 's#.*/##; s/\.tar\.gz$//')"
           tag="${tag//\$\{pkgver\}/$pkgver}"
+          if upstream_version="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/VERSION" 2>/dev/null | tr -d '[:space:]')" && [[ -n "$upstream_version" ]]; then
+            [[ "${upstream_version#v}" == "$pkgver" ]] || { echo "::error::upstream VERSION (${upstream_version}) != witty pkgver (${pkgver})"; exit 1; }
+          fi
+
           pinned_v="$(sed -n 's/^_vcommit=//p' witty/PKGBUILD)"
           pinned_vc="$(sed -n 's/^_vccommit=//p' witty/PKGBUILD)"
           pinned_ui="$(sed -n 's/^_uicommit=//p' witty/PKGBUILD)"
 
-          install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-v.sh")"
-          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-ui.sh")"
-
-          upstream_v="$(sed -n 's/^v_ref=\${WITTY_V_REF:-\([0-9a-f]\{40\}\)}/\1/p' <<< "$install_v" | head -n1)"
-          upstream_vc="$(sed -n 's/.*WITTY_VC_REF:-\([0-9a-f]\{40\}\).*/\1/p' <<< "$install_v" | head -n1)"
-          upstream_ui="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)/\1/p' <<< "$install_ui" | head -n1)"
-
-          [[ "$pinned_v" == "$upstream_v" ]] || { echo "::error::_vcommit (${pinned_v}) != upstream (${upstream_v:-unknown})"; exit 1; }
-          [[ "$pinned_vc" == "$upstream_vc" ]] || { echo "::error::_vccommit (${pinned_vc}) != upstream (${upstream_vc:-unknown})"; exit 1; }
-          [[ "$pinned_ui" == "$upstream_ui" ]] || { echo "::error::_uicommit (${pinned_ui}) != upstream (${upstream_ui:-unknown})"; exit 1; }
-          if grep -qE "makedepends=.*'vlang'" witty/PKGBUILD; then
-            echo "::error::witty/PKGBUILD must not depend on the distro vlang package"; exit 1
+          install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-v.sh" 2>/dev/null || true)"
+          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          has_patch_v="0"
+          if curl -fsSI "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/patch-v.sh" >/dev/null 2>&1; then
+            has_patch_v="1"
           fi
-          echo "V (${pinned_v}), vc (${pinned_vc}), and ui (${pinned_ui}) pins match ${tag}"
+
+          upstream_v=""
+          upstream_vc=""
+          upstream_ui=""
+          if [[ -n "$install_v" ]]; then
+            upstream_v="$(sed -n -E 's/^v_ref=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
+            upstream_vc="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
+          fi
+          if [[ -n "$install_ui" ]]; then
+            upstream_ui="$(sed -n -E 's/^revision=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_ui" | head -n1)"
+          fi
+
+          if [[ -n "$pinned_v" ]]; then
+            if grep -qE "makedepends=.*'vlang'" witty/PKGBUILD; then
+              echo "::error::witty/PKGBUILD must not depend on distro vlang while _vcommit is pinned"; exit 1
+            fi
+            [[ -n "$upstream_v" ]] && [[ "$pinned_v" == "$upstream_v" ]] || { echo "::error::_vcommit (${pinned_v}) != upstream (${upstream_v:-unknown})"; exit 1; }
+            [[ -n "$upstream_vc" ]] && [[ "$pinned_vc" == "$upstream_vc" ]] || { echo "::error::_vccommit (${pinned_vc}) != upstream (${upstream_vc:-unknown})"; exit 1; }
+            if [[ -n "$upstream_ui" || -n "$pinned_ui" ]]; then
+              [[ "$pinned_ui" == "$upstream_ui" ]] || { echo "::error::_uicommit (${pinned_ui}) != upstream (${upstream_ui:-unknown})"; exit 1; }
+            fi
+            if [[ "$has_patch_v" == "0" ]]; then
+              if grep -q 'patch-v\.sh' witty/PKGBUILD && ! grep -q 'if \[\[ -f .*patch-v\.sh' witty/PKGBUILD; then
+                echo "::error::witty/PKGBUILD invokes patch-v.sh unconditionally when upstream ${tag} has no patch-v.sh"; exit 1
+              fi
+            fi
+            echo "Pinned V (${pinned_v}), vc (${pinned_vc}), and ui (${pinned_ui:-none}) match ${tag}"
+          else
+            if [[ "$has_patch_v" == "1" || -n "$upstream_v" ]]; then
+              echo "::error::upstream ${tag} still pins or patches V; witty/PKGBUILD must not use distro vlang"; exit 1
+            fi
+            if ! grep -q "'vlang'" witty/PKGBUILD; then
+              echo "::error::witty/PKGBUILD without _vcommit must include 'vlang' in makedepends"; exit 1
+            fi
+            if [[ -n "$upstream_ui" || -n "$pinned_ui" ]]; then
+              [[ "$pinned_ui" == "$upstream_ui" ]] || { echo "::error::_uicommit (${pinned_ui}) != upstream (${upstream_ui:-unknown})"; exit 1; }
+            fi
+            echo "Unpatched upstream V policy verified for ${tag}"
+          fi
 
       - name: Verify PKGBUILD source URLs and SHA-256 checksums
         run: |

@@ -31,6 +31,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install Cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -41,6 +43,7 @@ jobs:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           PAYLOAD_VERSION: ${{ github.event.client_payload.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUIRE_SIGNATURES: "1"
         run: |
           set -euo pipefail
           RAW_VERSION="${INPUT_VERSION:-$PAYLOAD_VERSION}"
@@ -63,6 +66,13 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+          if upstream_version="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/VERSION" 2>/dev/null | tr -d '[:space:]')" && [[ -n "$upstream_version" ]]; then
+            if [[ "${upstream_version#v}" != "$VERSION" ]]; then
+              echo "::error::Upstream VERSION (${upstream_version}) does not match release version (${VERSION})" >&2
+              exit 1
+            fi
+          fi
+
           release_assets="$(gh release view "$TAG" -R witty-terminal/witty --json assets --jq '.assets[].name')"
           assets=("witty-linux-x86_64.tar.gz")
           if grep -qxF "witty-linux-aarch64.tar.gz" <<< "$release_assets"; then
@@ -81,21 +91,35 @@ jobs:
             sleep 30
           done
 
-          install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-v.sh")"
-          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-ui.sh")"
-          v_commit="$(sed -n 's/^v_ref=\${WITTY_V_REF:-\([0-9a-f]\{40\}\)}/\1/p' <<< "$install_v" | head -n1)"
-          vc_commit="$(sed -n 's/.*WITTY_VC_REF:-\([0-9a-f]\{40\}\).*/\1/p' <<< "$install_v" | head -n1)"
-          ui_commit="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)/\1/p' <<< "$install_ui" | head -n1)"
+          install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-v.sh" 2>/dev/null || true)"
+          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          has_patch_v="0"
+          if curl -fsSI "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/patch-v.sh" >/dev/null 2>&1; then
+            has_patch_v="1"
+          fi
 
-          python3 - "$VERSION" "$TAG" "$RUNNER_TEMP/verified.sums" "$v_commit" "$vc_commit" "$ui_commit" <<'PY'
+          v_commit=""
+          vc_commit=""
+          ui_commit=""
+          if [[ -n "$install_v" ]]; then
+            v_commit="$(sed -n -E 's/^v_ref=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
+            vc_commit="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
+          fi
+          if [[ -n "$install_ui" ]]; then
+            ui_commit="$(sed -n -E 's/^revision=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_ui" | head -n1)"
+          fi
+
+          python3 - "$VERSION" "$TAG" "$RUNNER_TEMP/verified.sums" "$v_commit" "$vc_commit" "$ui_commit" "$has_patch_v" <<'PY'
           import hashlib
           import sys
           import time
           import urllib.request
           from pathlib import Path
 
-          version, tag, sums_path, v_commit, vc_commit, ui_commit = sys.argv[1:7]
-          base = f"https://github.com/witty-terminal/witty/releases/download/{tag}"
+          version, tag, sums_path, v_commit, vc_commit, ui_commit, has_patch_v = sys.argv[1:8]
+          pkgver_var = "${" + "pkgver}"
+          tag_ref = pkgver_var if tag == version else tag
+          base = f"https://github.com/witty-terminal/witty/releases/download/{tag_ref}"
 
           def sha256_url(url: str) -> str:
               for attempt in range(1, 13):
@@ -119,137 +143,184 @@ jobs:
               digests[name.strip()] = digest
 
           src_sha = sha256_url(f"https://github.com/witty-terminal/witty/archive/refs/tags/{tag}.tar.gz")
-          v_sha = sha256_url(f"https://github.com/vlang/v/archive/{v_commit}.tar.gz")
-          vc_sha = sha256_url(f"https://github.com/vlang/vc/archive/{vc_commit}.tar.gz")
-          ui_sha = sha256_url(f"https://github.com/vlang/ui/archive/{ui_commit}.tar.gz")
+          pinned_v = bool(v_commit and vc_commit)
 
-          src_pkgbuild = """# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>
-          pkgname=witty
-          pkgver=__VERSION__
-          pkgrel=1
-          pkgdesc="Fast, feature-rich, cross-platform terminal emulator written in V (source build)"
-          arch=('x86_64' 'aarch64')
-          url="https://witty-terminal.github.io/"
-          license=('MIT')
-          depends=(
-            'freetype2'
-            'gcc-libs'
-            'glib2'
-            'glibc'
-            'libglvnd'
-            'libx11'
-            'libxcursor'
-            'libxi'
-            'libxrandr'
-          )
-          # Build against the exact V, vc, and vlang/ui commits pinned by upstream
-          # witty (.github/scripts/install-v.sh and install-ui.sh), patched via
-          # .github/scripts/patch-v.sh, instead of the rolling distro vlang package.
-          makedepends=(
-            'clang'
-            'fontconfig'
-            'gettext'
-            'git'
-            'harfbuzz'
-            'make'
-            'ncurses'
-            'oniguruma'
-            'pkgconf'
-            'wayland'
-            'wayland-protocols'
-          )
-          optdepends=(
-            'bash-completion: Bash completion support'
-            'fish: Fish shell integration and completions'
-            'wayland: Wayland session support'
-            'zsh: Zsh shell integration and completions'
-          )
-          provides=('witty')
-          conflicts=('witty-bin')
-          _vcommit=__VCOMMIT__
-          _vccommit=__VCCOMMIT__
-          _uicommit=__UICOMMIT__
-          source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/__TAG__.tar.gz"
-                  "v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"
-                  "vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz"
-                  "ui-${_uicommit}.tar.gz::https://github.com/vlang/ui/archive/${_uicommit}.tar.gz")
-          sha256sums=('__SRC_SHA__'
-                      '__V_SHA__'
-                      '__VC_SHA__'
-                      '__UI_SHA__')
+          makedepends = [
+              "'clang'",
+              "'fontconfig'",
+              "'gettext'",
+              "'git'",
+              "'harfbuzz'",
+              "'make'",
+              "'ncurses'",
+              "'oniguruma'",
+              "'pkgconf'",
+          ]
+          if not pinned_v:
+              makedepends.append("'vlang'")
+          makedepends.extend(["'wayland'", "'wayland-protocols'"])
 
-          prepare() {
-            local v_dir="${srcdir}/v-${_vcommit}"
-            local witty_dir="${srcdir}/witty-${pkgver}"
+          src_lines = [
+              "# Maintainer: Ulises Jeremias <ulisescf.24@gmail.com>",
+              "pkgname=witty",
+              f"pkgver={version}",
+              "pkgrel=1",
+              'pkgdesc="Fast, feature-rich, cross-platform terminal emulator written in V (source build)"',
+              "arch=('x86_64' 'aarch64')",
+              'url="https://witty-terminal.github.io/"',
+              "license=('MIT')",
+              "depends=(",
+              "  'freetype2'",
+              "  'gcc-libs'",
+              "  'glib2'",
+              "  'glibc'",
+              "  'libglvnd'",
+              "  'libx11'",
+              "  'libxcursor'",
+              "  'libxi'",
+              "  'libxrandr'",
+              ")",
+          ]
+          if pinned_v and has_patch_v == "1":
+              src_lines.extend([
+                  "# Build against the exact V, vc, and vlang/ui commits pinned by upstream",
+                  "# witty (.github/scripts/install-v.sh and install-ui.sh), applying",
+                  "# .github/scripts/patch-v.sh when present (required for 0.0.9; retired for",
+                  "# upcoming unpatched upstream V releases).",
+              ])
+          elif pinned_v:
+              src_lines.extend([
+                  "# Build against the unpatched upstream V, vc, and vlang/ui commits recorded",
+                  "# by upstream witty (.github/scripts/install-v.sh and install-ui.sh).",
+              ])
+          else:
+              src_lines.extend([
+                  "# Build against unpatched upstream V (distro vlang package).",
+              ])
 
-            if [[ ! -d "${v_dir}/.git" ]]; then
-              git -C "$v_dir" init --quiet
-              git -C "$v_dir" config user.name "AUR Builder"
-              git -C "$v_dir" config user.email "builder@localhost"
-              git -C "$v_dir" add -A
-              git -C "$v_dir" commit --quiet -m "base"
-            fi
+          src_lines.append("makedepends=(")
+          for dep in makedepends:
+              src_lines.append(f"  {dep}")
+          src_lines.extend([
+              ")",
+              "optdepends=(",
+              "  'bash-completion: Bash completion support'",
+              "  'fish: Fish shell integration and completions'",
+              "  'wayland: Wayland session support'",
+              "  'zsh: Zsh shell integration and completions'",
+              ")",
+              "provides=('witty')",
+              "conflicts=('witty-bin')",
+          ])
 
-            bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux
+          sources = [f'"witty-{pkgver_var}.tar.gz::https://github.com/witty-terminal/witty/archive/refs/tags/{tag_ref}.tar.gz"']
+          shas = [f"'{src_sha}'"]
+          if pinned_v:
+              v_sha = sha256_url(f"https://github.com/vlang/v/archive/{v_commit}.tar.gz")
+              vc_sha = sha256_url(f"https://github.com/vlang/vc/archive/{vc_commit}.tar.gz")
+              src_lines.append(f"_vcommit={v_commit}")
+              src_lines.append(f"_vccommit={vc_commit}")
+              sources.append('"v-${_vcommit}.tar.gz::https://github.com/vlang/v/archive/${_vcommit}.tar.gz"')
+              sources.append('"vc-${_vccommit}.tar.gz::https://github.com/vlang/vc/archive/${_vccommit}.tar.gz"')
+              shas.extend([f"'{v_sha}'", f"'{vc_sha}'"])
+          if ui_commit:
+              ui_sha = sha256_url(f"https://github.com/vlang/ui/archive/{ui_commit}.tar.gz")
+              src_lines.append(f"_uicommit={ui_commit}")
+              sources.append('"ui-${_uicommit}.tar.gz::https://github.com/vlang/ui/archive/${_uicommit}.tar.gz"')
+              shas.append(f"'{ui_sha}'")
 
-            rm -rf "${v_dir}/vc"
-            mv "${srcdir}/vc-${_vccommit}" "${v_dir}/vc"
+          src_lines.append(f"source=({sources[0]}")
+          for s in sources[1:]:
+              src_lines.append(f"        {s}")
+          src_lines[-1] += ")"
 
-            mkdir -p "${witty_dir}/.witty-build/ui-modules"
-            rm -rf "${witty_dir}/.witty-build/ui-modules/ui"
-            cp -a "${srcdir}/ui-${_uicommit}" "${witty_dir}/.witty-build/ui-modules/ui"
-            printf '%s\\n' "${_uicommit}" > "${witty_dir}/.witty-build/ui-modules/ui/.witty-ui"
-          }
+          src_lines.append(f"sha256sums=({shas[0]}")
+          for h in shas[1:]:
+              src_lines.append(f"            {h}")
+          src_lines[-1] += ")"
+          src_lines.append("")
 
-          build() {
-            local v_dir="${srcdir}/v-${_vcommit}"
-            local witty_dir="${srcdir}/witty-${pkgver}"
+          if pinned_v or ui_commit:
+              src_lines.append("prepare() {")
+              if pinned_v:
+                  src_lines.append('  local v_dir="${srcdir}/v-${_vcommit}"')
+              src_lines.append('  local witty_dir="${srcdir}/witty-${pkgver}"')
+              if pinned_v:
+                  src_lines.extend([
+                      "",
+                      '  if [[ -f "${witty_dir}/.github/scripts/patch-v.sh" ]]; then',
+                      '    if [[ ! -d "${v_dir}/.git" ]]; then',
+                      '      git -C "$v_dir" init --quiet',
+                      '      git -C "$v_dir" config user.name "AUR Builder"',
+                      '      git -C "$v_dir" config user.email "builder@localhost"',
+                      '      git -C "$v_dir" add -A',
+                      '      git -C "$v_dir" commit --quiet -m "base"',
+                      "    fi",
+                      "",
+                      '    bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux',
+                      "  fi",
+                      "",
+                      '  rm -rf "${v_dir}/vc"',
+                      '  mv "${srcdir}/vc-${_vccommit}" "${v_dir}/vc"',
+                  ])
+              if ui_commit:
+                  src_lines.extend([
+                      "",
+                      '  mkdir -p "${witty_dir}/.witty-build/ui-modules"',
+                      '  rm -rf "${witty_dir}/.witty-build/ui-modules/ui"',
+                      '  cp -a "${srcdir}/ui-${_uicommit}" "${witty_dir}/.witty-build/ui-modules/ui"',
+                      '  printf \'%s\\n\' "${_uicommit}" > "${witty_dir}/.witty-build/ui-modules/ui/.witty-ui"',
+                  ])
+              src_lines.extend(["}", ""])
 
-            make -C "$v_dir" local=1 CC=clang VFLAGS='-cc clang'
+          src_lines.append("build() {")
+          if pinned_v:
+              src_lines.extend([
+                  '  local v_dir="${srcdir}/v-${_vcommit}"',
+                  '  local witty_dir="${srcdir}/witty-${pkgver}"',
+                  "",
+                  '  make -C "$v_dir" local=1 CC=clang VFLAGS=\'-cc clang\'',
+                  "",
+                  '  cd "$witty_dir" || return 1',
+                  '  export PATH="${v_dir}:${PATH}"',
+                  '  export VEXE="${v_dir}/v"',
+              ])
+          else:
+              src_lines.extend([
+                  '  local witty_dir="${srcdir}/witty-${pkgver}"',
+                  "",
+                  '  cd "$witty_dir" || return 1',
+                  '  export VEXE="$(command -v v)"',
+              ])
 
-            cd "$witty_dir" || return 1
-            export PATH="${v_dir}:${PATH}"
-            export VEXE="${v_dir}/v"
-            export VFLAGS='-cc clang'
-            export WITTY_BACKEND=c
-
-            "${VEXE}" -b c -path "${PWD}|@vlib|@vmodules" run tools/build install \\
-              -Dversion-string="${pkgver}" \\
-              -Doptimize=ReleaseFast \\
-              -Dstrip=true \\
-              --prefix "${srcdir}/stage/usr"
-          }
-
-          package() {
-            install -dm755 "${pkgdir}/usr"
-            cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"
-
-            for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do
-              [[ -f "$desktop" ]] || continue
-              sed -i "s|${srcdir}/stage||g" "$desktop"
-            done
-
-            for pc in "${pkgdir}"/usr/share/pkgconfig/*.pc; do
-              [[ -f "$pc" ]] || continue
-              sed -i "s|${srcdir}/stage||g" "$pc"
-            done
-          }
-          """
-          import textwrap
-          src_pkgbuild = (
-              textwrap.dedent(src_pkgbuild)
-              .lstrip("\n")
-              .replace("__VERSION__", version)
-              .replace("__TAG__", tag)
-              .replace("__VCOMMIT__", v_commit)
-              .replace("__VCCOMMIT__", vc_commit)
-              .replace("__UICOMMIT__", ui_commit)
-              .replace("__SRC_SHA__", src_sha)
-              .replace("__V_SHA__", v_sha)
-              .replace("__VC_SHA__", vc_sha)
-              .replace("__UI_SHA__", ui_sha)
-          )
-          Path("witty/PKGBUILD").write_text(src_pkgbuild, encoding="utf-8")
+          src_lines.extend([
+              "  export VFLAGS='-cc clang'",
+              "  export WITTY_BACKEND=c",
+              "",
+              '  "${VEXE}" -b c -path "${PWD}|@vlib|@vmodules" run tools/build install \\',
+              '    -Dversion-string="${pkgver}" \\',
+              "    -Doptimize=ReleaseFast \\",
+              "    -Dstrip=true \\",
+              '    --prefix "${srcdir}/stage/usr"',
+              "}",
+              "",
+              "package() {",
+              '  install -dm755 "${pkgdir}/usr"',
+              '  cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"',
+              "",
+              '  for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do',
+              '    [[ -f "$desktop" ]] || continue',
+              '    sed -i "s|${srcdir}/stage||g" "$desktop"',
+              "  done",
+              "",
+              '  for pc in "${pkgdir}"/usr/share/pkgconfig/*.pc; do',
+              '    [[ -f "$pc" ]] || continue',
+              '    sed -i "s|${srcdir}/stage||g" "$pc"',
+              "  done",
+              "}",
+              "",
+          ])
+          Path("witty/PKGBUILD").write_text("\n".join(src_lines), encoding="utf-8")
 
           arches = ["'x86_64'"]
           x86_name = "witty-linux-x86_64.tar.gz"
@@ -362,14 +433,48 @@ jobs:
             echo "AUR packages already up to date for ${VERSION}"
             exit 0
           fi
+
           BRANCH="release/${VERSION}"
+          cred_helper='!f() { echo username=x-access-token; printf password=; printenv GH_TOKEN; }; f'
+          git_auth() {
+            GIT_TERMINAL_PROMPT=0 git -c safe.directory="$PWD" -c credential.helper= -c "credential.helper=${cred_helper}" "$@"
+          }
+
+          open_pr_number="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          remote_sha="$(git_auth ls-remote --heads origin "refs/heads/${BRANCH}" | awk 'NR == 1 { print $1 }')"
+
+          if [[ -n "$remote_sha" ]]; then
+            git_auth fetch --quiet origin "refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if git -c safe.directory="$PWD" diff --quiet "origin/${BRANCH}" -- witty witty-bin && \
+               git -c safe.directory="$PWD" merge-base --is-ancestor HEAD "origin/${BRANCH}" 2>/dev/null; then
+              if [[ -n "$open_pr_number" ]]; then
+                echo "Open PR #${open_pr_number} on ${BRANCH} already has up-to-date AUR packages"
+                exit 0
+              fi
+              echo "Remote branch ${BRANCH} already up to date; opening PR."
+              gh pr create \
+                --base main \
+                --head "$BRANCH" \
+                --title "chore(aur): update witty and witty-bin to ${VERSION}" \
+                --body "Automated AUR PKGBUILD and \`.SRCINFO\` sync for \`witty-terminal/witty\` \`${VERSION}\`." || \
+                echo "::warning::Branch ${BRANCH} exists; open PR manually if workflow PR creation is disabled by org policy."
+              exit 0
+            fi
+          fi
+
           git -c safe.directory="$PWD" checkout -B "$BRANCH"
           git -c safe.directory="$PWD" add witty/PKGBUILD witty/.SRCINFO witty-bin/PKGBUILD witty-bin/.SRCINFO
           git -c safe.directory="$PWD" -c user.name="Witty Release Bot" -c user.email="ulisescf.24@gmail.com" \
             commit -m "chore(aur): update witty and witty-bin to ${VERSION}"
-          git -c safe.directory="$PWD" push -f -u origin "HEAD:refs/heads/${BRANCH}"
-          if gh pr list --head "$BRANCH" --state open --json number --jq -e '.[0].number' >/dev/null 2>&1; then
-            echo "PR already open for ${BRANCH}"
+
+          if [[ -n "$remote_sha" ]]; then
+            git_auth push --force-with-lease="refs/heads/${BRANCH}:${remote_sha}" -u origin "HEAD:refs/heads/${BRANCH}"
+          else
+            git_auth push -u origin "HEAD:refs/heads/${BRANCH}"
+          fi
+
+          if [[ -n "$open_pr_number" ]]; then
+            echo "Updated existing PR #${open_pr_number} for ${BRANCH}"
           else
             gh pr create \
               --base main \
