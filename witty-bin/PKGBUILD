@@ -50,6 +50,14 @@ package() {
     cp -a "${root}/share/." "${pkgdir}/usr/share/"
   fi
 
+  for doc in LICENSE NOTICE; do
+    if [[ -f "${root}/${doc}" ]]; then
+      install -Dm644 "${root}/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"
+    elif [[ -f "${root}/share/licenses/witty/${doc}" ]]; then
+      install -Dm644 "${root}/share/licenses/witty/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"
+    fi
+  done
+
   for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do
     [[ -f "$desktop" ]] || continue
     sed -i 's|/home/runner/work/_temp/witty|/usr|g' "$desktop"

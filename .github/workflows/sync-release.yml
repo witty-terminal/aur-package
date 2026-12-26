@@ -92,7 +92,10 @@ jobs:
           done
 
           install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-v.sh" 2>/dev/null || true)"
-          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install_ui.vsh" 2>/dev/null || true)"
+          if [[ -z "$install_ui" ]]; then
+            install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          fi
           has_patch_v="0"
           if curl -fsSI "https://raw.githubusercontent.com/witty-terminal/witty/${TAG}/.github/scripts/patch-v.sh" >/dev/null 2>&1; then
             has_patch_v="1"
@@ -106,7 +109,7 @@ jobs:
             vc_commit="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
           fi
           if [[ -n "$install_ui" ]]; then
-            ui_commit="$(sed -n -E 's/^revision=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_ui" | head -n1)"
+            ui_commit="$(sed -n -E 's/^(const[[:space:]]+ui_revision[[:space:]]*=|ui_revision=|revision=)[^0-9a-f]*([0-9a-f]{40}).*/\2/p' <<< "$install_ui" | head -n1)"
           fi
 
           python3 - "$VERSION" "$TAG" "$RUNNER_TEMP/verified.sums" "$v_commit" "$vc_commit" "$ui_commit" "$has_patch_v" <<'PY'
@@ -184,14 +187,14 @@ jobs:
           if pinned_v and has_patch_v == "1":
               src_lines.extend([
                   "# Build against the exact V, vc, and vlang/ui commits pinned by upstream",
-                  "# witty (.github/scripts/install-v.sh and install-ui.sh), applying",
-                  "# .github/scripts/patch-v.sh when present (required for 0.0.9; retired for",
-                  "# upcoming unpatched upstream V releases).",
+                  "# witty (.github/scripts/install-v.sh and install_ui.vsh/install-ui.sh),",
+                  "# applying .github/scripts/patch-v.sh when present (required for 0.0.9;",
+                  "# retired for upcoming unpatched upstream V releases).",
               ])
           elif pinned_v:
               src_lines.extend([
                   "# Build against the unpatched upstream V, vc, and vlang/ui commits recorded",
-                  "# by upstream witty (.github/scripts/install-v.sh and install-ui.sh).",
+                  "# by upstream witty (.github/scripts/install-v.sh and install_ui.vsh/install-ui.sh).",
               ])
           else:
               src_lines.extend([
@@ -308,6 +311,12 @@ jobs:
               '  install -dm755 "${pkgdir}/usr"',
               '  cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"',
               "",
+              '  for doc in LICENSE NOTICE; do',
+              '    if [[ -f "${srcdir}/witty-${pkgver}/${doc}" ]]; then',
+              '      install -Dm644 "${srcdir}/witty-${pkgver}/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"',
+              "    fi",
+              "  done",
+              "",
               '  for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do',
               '    [[ -f "$desktop" ]] || continue',
               '    sed -i "s|${srcdir}/stage||g" "$desktop"',
@@ -385,6 +394,14 @@ jobs:
               '    install -dm755 "${pkgdir}/usr/share"',
               '    cp -a "${root}/share/." "${pkgdir}/usr/share/"',
               "  fi",
+              "",
+              '  for doc in LICENSE NOTICE; do',
+              '    if [[ -f "${root}/${doc}" ]]; then',
+              '      install -Dm644 "${root}/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"',
+              '    elif [[ -f "${root}/share/licenses/witty/${doc}" ]]; then',
+              '      install -Dm644 "${root}/share/licenses/witty/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"',
+              "    fi",
+              "  done",
               "",
               '  for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do',
               '    [[ -f "$desktop" ]] || continue',

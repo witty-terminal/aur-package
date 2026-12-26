@@ -155,7 +155,10 @@ jobs:
           pinned_ui="$(sed -n 's/^_uicommit=//p' witty/PKGBUILD)"
 
           install_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-v.sh" 2>/dev/null || true)"
-          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install_ui.vsh" 2>/dev/null || true)"
+          if [[ -z "$install_ui" ]]; then
+            install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
+          fi
           has_patch_v="0"
           if curl -fsSI "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/patch-v.sh" >/dev/null 2>&1; then
             has_patch_v="1"
@@ -169,7 +172,7 @@ jobs:
             upstream_vc="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
           fi
           if [[ -n "$install_ui" ]]; then
-            upstream_ui="$(sed -n -E 's/^revision=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_ui" | head -n1)"
+            upstream_ui="$(sed -n -E 's/^(const[[:space:]]+ui_revision[[:space:]]*=|ui_revision=|revision=)[^0-9a-f]*([0-9a-f]{40}).*/\2/p' <<< "$install_ui" | head -n1)"
           fi
 
           if [[ -n "$pinned_v" ]]; then

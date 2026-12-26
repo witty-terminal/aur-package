@@ -18,9 +18,9 @@ depends=(
   'libxrandr'
 )
 # Build against the exact V, vc, and vlang/ui commits pinned by upstream
-# witty (.github/scripts/install-v.sh and install-ui.sh), applying
-# .github/scripts/patch-v.sh when present (required for 0.0.9; retired for
-# upcoming unpatched upstream V releases).
+# witty (.github/scripts/install-v.sh and install_ui.vsh/install-ui.sh),
+# applying .github/scripts/patch-v.sh when present (required for 0.0.9;
+# retired for upcoming unpatched upstream V releases).
 makedepends=(
   'clang'
   'fontconfig'
@@ -101,6 +101,12 @@ build() {
 package() {
   install -dm755 "${pkgdir}/usr"
   cp -a "${srcdir}/stage/usr/." "${pkgdir}/usr/"
+
+  for doc in LICENSE NOTICE; do
+    if [[ -f "${srcdir}/witty-${pkgver}/${doc}" ]]; then
+      install -Dm644 "${srcdir}/witty-${pkgver}/${doc}" "${pkgdir}/usr/share/licenses/${pkgname}/${doc}"
+    fi
+  done
 
   for desktop in "${pkgdir}"/usr/share/applications/*.desktop; do
     [[ -f "$desktop" ]] || continue
