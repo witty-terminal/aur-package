@@ -6,6 +6,9 @@
 Official GitHub repository and CI mirror for the Arch Linux AUR definitions of
 the [Witty](https://github.com/witty-terminal/witty) terminal emulator.
 
+Track upcoming releases and milestones on the
+[Witty Roadmap](https://github.com/orgs/witty-terminal/projects/1).
+
 | Package | Type | Architecture | Command |
 |---|---|---|---|
 | `witty-bin` | Prebuilt binary tarball | `x86_64`, `aarch64` | `yay -S witty-bin` |
