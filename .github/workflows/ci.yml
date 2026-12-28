@@ -160,7 +160,8 @@ jobs:
             install_ui="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/install-ui.sh" 2>/dev/null || true)"
           fi
           has_patch_v="0"
-          if curl -fsSI "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/patch-v.sh" >/dev/null 2>&1; then
+          patch_v="$(curl -fsSL "https://raw.githubusercontent.com/witty-terminal/witty/${tag}/.github/scripts/patch-v.sh" 2>/dev/null || true)"
+          if [[ -n "$patch_v" ]] && ! grep -q "no global V patches are required" <<< "$patch_v"; then
             has_patch_v="1"
           fi
 
