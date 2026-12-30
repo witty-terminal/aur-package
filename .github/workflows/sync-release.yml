@@ -109,6 +109,13 @@ jobs:
             v_commit="$(sed -n -E 's/^v_ref=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
             vc_commit="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
           fi
+          if [[ -z "$v_commit" || -z "$vc_commit" ]]; then
+            sbom_json="$(curl -fsSL "https://github.com/witty-terminal/witty/releases/download/${TAG}/witty-${TAG}-sbom.cdx.json" 2>/dev/null || true)"
+            if [[ -n "$sbom_json" ]]; then
+              [[ -n "$v_commit" ]] || v_commit="$(jq -r '.components[]? | select(.name == "vlang/v") | .version' <<< "$sbom_json" | head -n1)"
+              [[ -n "$vc_commit" ]] || vc_commit="$(jq -r '.components[]? | select(.name == "vlang/vc") | .version' <<< "$sbom_json" | head -n1)"
+            fi
+          fi
           if [[ -n "$install_ui" ]]; then
             ui_commit="$(sed -n -E 's/^(const[[:space:]]+ui_revision[[:space:]]*=|ui_revision=|revision=)[^0-9a-f]*([0-9a-f]{40}).*/\2/p' <<< "$install_ui" | head -n1)"
           fi
@@ -304,12 +311,15 @@ jobs:
 
           src_lines.extend([
               "  export VFLAGS='-cc clang'",
+              "  export CC=clang",
+              "  export CXX=clang++",
               "  export WITTY_BACKEND=c",
               "  export WITTY_SHADERS_SOURCE=1",
               "  export WITTY_HARFBUZZ_SOURCE=1",
               "",
-              '  "${VEXE}" -b c -path "${PWD}|@vlib|@vmodules" run tools/build install \\',
+              '  "${VEXE}" -b c -path "${PWD}|' + ('${v_dir}/vlib' if pinned_v else '@vlib') + '|@vmodules" run tools/build install \\',
               "    --system \\",
+              "    -Dcc=clang \\",
               '    -Dversion-string="${pkgver}" \\',
               "    -Doptimize=ReleaseFast \\",
               "    -Dstrip=true \\",
