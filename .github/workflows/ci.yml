@@ -291,7 +291,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Run namcap on PKGBUILDs and .SRCINFO
+      - name: Run namcap on PKGBUILDs
         run: |
           set -euo pipefail
           docker run --rm \
@@ -302,8 +302,12 @@ jobs:
               pacman -Sy --noconfirm --needed namcap pacman-contrib base-devel >/dev/null 2>&1
               for pkg in witty witty-bin; do
                 echo "--- namcap ${pkg} ---"
-                namcap "${pkg}/PKGBUILD"
-                namcap "${pkg}/.SRCINFO"
+                out="$(namcap "${pkg}/PKGBUILD" 2>&1)"
+                echo "$out"
+                if grep -qE " E: " <<< "$out"; then
+                  echo "::error::namcap reported errors for ${pkg}/PKGBUILD"
+                  exit 1
+                fi
               done
             '
 
@@ -332,7 +336,14 @@ jobs:
               chown -R builder:builder /work
               runuser -u builder -- bash -euo pipefail -c "
                 makepkg -si --noconfirm --skippgpcheck
-                namcap *.pkg.tar.zst
+                ! ls witty-bin-debug-*.pkg.tar.zst >/dev/null 2>&1 || { echo \"::error::unexpected debug package built\"; exit 1; }
+                test -f /usr/share/licenses/witty-bin/LICENSE
+                out=\"\$(namcap witty-bin-*.pkg.tar.zst 2>&1)\"
+                echo \"\$out\"
+                if grep -qE \" E: \" <<< \"\$out\"; then
+                  echo \"::error::namcap reported errors for built witty-bin package\"
+                  exit 1
+                fi
                 witty --version | grep -qE \"Witty [0-9]+\\.[0-9]+\\.[0-9]+\"
                 witty +list-themes --plain | head -n 5
                 witty +validate-config --config-file=/dev/null

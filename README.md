@@ -12,9 +12,12 @@ Track upcoming releases and milestones on the
 | Package | Type | Architecture | Command |
 |---|---|---|---|
 | `witty-bin` | Prebuilt binary tarball | `x86_64`, `aarch64` | `yay -S witty-bin` |
-| `witty` | Source build (pinned V, `vc`, and `vlang/ui`) | `x86_64`, `aarch64` | `yay -S witty` |
+| `witty` | Source build (unpatched `vlang` + pinned `vlang/ui`, `--system`) | `x86_64`, `aarch64` | `yay -S witty` |
 
 Both packages provide `witty` and conflict with each other; install one.
+
+> Note: `vlang` is currently packaged in the AUR, not official Arch `[extra]`.
+> Building `witty` from source therefore requires an AUR helper or pre-installed `vlang` package.
 
 ## Install
 
@@ -22,7 +25,7 @@ With `yay` or `paru`:
 
 ```bash
 yay -S witty-bin   # prebuilt binary (fast install)
-yay -S witty       # build from source against pinned V, vc, and vlang/ui commits
+yay -S witty       # build from source against unpatched vlang and pinned vlang/ui
 ```
 
 ## Local Build and Verification
