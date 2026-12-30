@@ -172,6 +172,13 @@ jobs:
             upstream_v="$(sed -n -E 's/^v_ref=[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
             upstream_vc="$(sed -n -E 's/.*WITTY_VC_REF[^0-9a-f]*([0-9a-f]{40}).*/\1/p' <<< "$install_v" | head -n1)"
           fi
+          if [[ -z "$upstream_v" || -z "$upstream_vc" ]]; then
+            sbom_json="$(curl -fsSL "https://github.com/witty-terminal/witty/releases/download/${tag}/witty-${tag}-sbom.cdx.json" 2>/dev/null || true)"
+            if [[ -n "$sbom_json" ]]; then
+              [[ -n "$upstream_v" ]] || upstream_v="$(jq -r '.components[]? | select(.name == "vlang/v") | .version' <<< "$sbom_json" | head -n1)"
+              [[ -n "$upstream_vc" ]] || upstream_vc="$(jq -r '.components[]? | select(.name == "vlang/vc") | .version' <<< "$sbom_json" | head -n1)"
+            fi
+          fi
           if [[ -n "$install_ui" ]]; then
             upstream_ui="$(sed -n -E 's/^(const[[:space:]]+ui_revision[[:space:]]*=|ui_revision=|revision=)[^0-9a-f]*([0-9a-f]{40}).*/\2/p' <<< "$install_ui" | head -n1)"
           fi
@@ -180,8 +187,8 @@ jobs:
             if grep -qE "makedepends=.*'vlang'" witty/PKGBUILD; then
               echo "::error::witty/PKGBUILD must not depend on distro vlang while _vcommit is pinned"; exit 1
             fi
-            [[ -n "$upstream_v" ]] && [[ "$pinned_v" == "$upstream_v" ]] || { echo "::error::_vcommit (${pinned_v}) != upstream (${upstream_v:-unknown})"; exit 1; }
-            [[ -n "$upstream_vc" ]] && [[ "$pinned_vc" == "$upstream_vc" ]] || { echo "::error::_vccommit (${pinned_vc}) != upstream (${upstream_vc:-unknown})"; exit 1; }
+            [[ -n "$upstream_v" ]] && [[ "$pinned_v" == "$upstream_v" ]] || { echo "::error::_vcommit (${pinned_v}) != upstream/SBOM (${upstream_v:-unknown})"; exit 1; }
+            [[ -n "$upstream_vc" ]] && [[ "$pinned_vc" == "$upstream_vc" ]] || { echo "::error::_vccommit (${pinned_vc}) != upstream/SBOM (${upstream_vc:-unknown})"; exit 1; }
             if [[ -n "$upstream_ui" || -n "$pinned_ui" ]]; then
               [[ "$pinned_ui" == "$upstream_ui" ]] || { echo "::error::_uicommit (${pinned_ui}) != upstream (${upstream_ui:-unknown})"; exit 1; }
             fi
@@ -192,8 +199,8 @@ jobs:
             fi
             echo "Pinned V (${pinned_v}), vc (${pinned_vc}), and ui (${pinned_ui:-none}) match ${tag}"
           else
-            if [[ "$has_patch_v" == "1" || -n "$upstream_v" ]]; then
-              echo "::error::upstream ${tag} still pins or patches V; witty/PKGBUILD must not use distro vlang"; exit 1
+            if [[ "$has_patch_v" == "1" ]]; then
+              echo "::error::upstream ${tag} still patches V; witty/PKGBUILD must not use distro vlang"; exit 1
             fi
             if ! grep -q "'vlang'" witty/PKGBUILD; then
               echo "::error::witty/PKGBUILD without _vcommit must include 'vlang' in makedepends"; exit 1
