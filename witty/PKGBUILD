@@ -25,20 +25,22 @@ depends=(
   'wayland'
   'zlib'
 )
-# Bootstrap the exact V and vc commits recorded in the 0.0.15 release SBOM
-# because AUR vlang (0.5.2-1) fails to compile witty 0.0.15.
+# Build against the unpatched upstream V, vc, and vlang/ui commits recorded
+# by upstream witty (.github/scripts/install-v.sh and install_ui.vsh/install-ui.sh).
 makedepends=(
   'clang'
   'gettext'
   'make'
   'ncurses'
   'pkgconf'
+  'wayland'
   'wayland-protocols'
 )
 optdepends=(
   'bash-completion: Bash completion support'
   'fish: Fish shell integration and completions'
   'nautilus-python: Nautilus file manager extension'
+  'wayland: Wayland session support'
   'zsh: Zsh shell integration and completions'
 )
 conflicts=('witty-bin')
@@ -57,6 +59,18 @@ sha256sums=('8359328eb6e0ebf4a1c8f7ef40654afda3146135c988f7841fcb415420a32382'
 prepare() {
   local v_dir="${srcdir}/v-${_vcommit}"
   local witty_dir="${srcdir}/witty-${pkgver}"
+
+  if [[ -f "${witty_dir}/.github/scripts/patch-v.sh" ]]; then
+    if [[ ! -d "${v_dir}/.git" ]]; then
+      git -C "$v_dir" init --quiet
+      git -C "$v_dir" config user.name "AUR Builder"
+      git -C "$v_dir" config user.email "builder@localhost"
+      git -C "$v_dir" add -A
+      git -C "$v_dir" commit --quiet -m "base"
+    fi
+
+    bash "${witty_dir}/.github/scripts/patch-v.sh" "$v_dir" Linux
+  fi
 
   rm -rf "${v_dir}/vc"
   mv "${srcdir}/vc-${_vccommit}" "${v_dir}/vc"
