@@ -52,7 +52,7 @@ source=("witty-${pkgver}.tar.gz::https://github.com/witty-terminal/witty/archive
 sha256sums=('f60a195708214a658b8cf7c91e460e4ec05a155173acc1dc4f25b863490a7493'
             'b408ee72879ec09b67b1e622d29ed4daf85ebc996348334be35472c667a46035'
             '27579b14f84be04a3fffb7618785b73bb3e7a47fd7cb95ed047b89de1b2074f0'
-            '04605690588835fab1759d57425c620ff9ac65c89e08947359407d46cc0')
+            '04605690588835fab1759d57425c620ff9ac65c89e08947359407d3990d46cc0')
 
 prepare() {
   local v_dir="${srcdir}/v-${_vcommit}"
