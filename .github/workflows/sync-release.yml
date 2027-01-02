@@ -318,7 +318,7 @@ jobs:
               "  export WITTY_SHADERS_SOURCE=1",
               "  export WITTY_HARFBUZZ_SOURCE=1",
               "",
-              '  "${VEXE}" -b c -path "${PWD}|' + ('${v_dir}/vlib' if pinned_v else '@vlib') + '|@vmodules" run tools/build install \\',
+              '  "${VEXE}" -b c -path "${PWD}/modules|' + ('${v_dir}/vlib' if pinned_v else '@vlib') + '|@vmodules" run tools/build install \\',
               "    --system \\",
               "    -Dcc=clang \\",
               '    -Dversion-string="${pkgver}" \\',
